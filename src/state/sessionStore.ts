@@ -10,17 +10,24 @@ import type { DecisionEntry, SwipeState } from './swipeSession'
 
 const SESSION_KEY = 'swipeify.session'
 const DECISIONS_KEY = 'swipeify.session.decisions'
-const VERSION = 2
+const VERSION = 3
 
 interface SavedSession {
   version: typeof VERSION
   /** Ties the decisions record to this exact track list. */
   id: number
-  playlist: Playlist
+  playlists: Playlist[]
+  duplicates: number
   /** Source order. */
   sourceTracks: Track[]
   /** Swipe order as track ids (avoids storing every track twice). */
   order: string[]
+}
+
+/** Version 2 was version 3 with a single playlist. */
+interface SavedSessionV2 extends Omit<SavedSession, 'version' | 'playlists' | 'duplicates'> {
+  version: 2
+  playlist: Playlist
 }
 
 interface SavedDecisions {
@@ -53,25 +60,26 @@ function slimTrack(track: Track): Track {
  */
 export function createSessionWriter(storage: KeyValueStorage = window.localStorage) {
   /** What the session key currently holds, to skip rewriting the tracks on every swipe. */
-  let written: { playlist: Playlist; tracks: Track[]; id: number } | null = null
+  let written: { playlists: Playlist[]; tracks: Track[]; id: number } | null = null
 
   return function write(state: SwipeState): boolean {
-    if (!state.playlist) return true
+    if (state.playlists.length === 0) return true
     try {
-      if (!written || written.playlist !== state.playlist || written.tracks !== state.tracks) {
+      if (!written || written.playlists !== state.playlists || written.tracks !== state.tracks) {
         const sourceTracks = state.sourceTracks?.length ? state.sourceTracks : state.tracks
         const id = Date.now()
         const session: SavedSession = {
           version: VERSION,
           id,
-          playlist: state.playlist,
+          playlists: state.playlists,
+          duplicates: state.duplicates,
           sourceTracks: sourceTracks.map(slimTrack),
           order: state.tracks.map((t) => t.id),
         }
         // Drop the old decisions first so they can never be read against the new tracks.
         storage.removeItem(DECISIONS_KEY)
         storage.setItem(SESSION_KEY, JSON.stringify(session))
-        written = { playlist: state.playlist, tracks: state.tracks, id }
+        written = { playlists: state.playlists, tracks: state.tracks, id }
       }
       const decisions: SavedDecisions = {
         id: written.id,
@@ -97,8 +105,10 @@ export function loadSession(storage: KeyValueStorage = window.localStorage): Swi
   try {
     const raw = storage.getItem(SESSION_KEY)
     if (!raw) return null
-    const saved = JSON.parse(raw) as SavedSession | SavedSessionV1 | null
-    if (!saved?.playlist || !Array.isArray(saved.sourceTracks) || !Array.isArray(saved.order)) return null
+    const saved = JSON.parse(raw) as SavedSession | SavedSessionV2 | SavedSessionV1 | null
+    if (!saved || !Array.isArray(saved.sourceTracks) || !Array.isArray(saved.order)) return null
+    const playlists = saved.version === VERSION ? saved.playlists : saved.playlist ? [saved.playlist] : null
+    if (!Array.isArray(playlists) || playlists.length === 0) return null
     const byId = new Map(saved.sourceTracks.map((t) => [t.id, t]))
     const tracks = saved.order.map((id) => byId.get(id)).filter((t): t is Track => !!t)
     if (tracks.length !== saved.order.length) return null
@@ -107,7 +117,7 @@ export function loadSession(storage: KeyValueStorage = window.localStorage): Swi
     if (saved.version === 1) {
       if (!Array.isArray(saved.decisions)) return null
       decisions = saved.decisions
-    } else if (saved.version === VERSION) {
+    } else if (saved.version === 2 || saved.version === VERSION) {
       decisions = readDecisions(storage, saved.id, tracks)
     } else {
       return null
@@ -120,7 +130,8 @@ export function loadSession(storage: KeyValueStorage = window.localStorage): Swi
         (entry, i) => entry?.trackId === tracks[i].id && (entry.decision === 'keep' || entry.decision === 'skip'),
       )
     if (!consistent) return null
-    return { playlist: saved.playlist, tracks, sourceTracks: saved.sourceTracks, decisions }
+    const duplicates = saved.version === VERSION && Number.isInteger(saved.duplicates) ? saved.duplicates : 0
+    return { playlists, tracks, sourceTracks: saved.sourceTracks, decisions, duplicates }
   } catch {
     return null
   }

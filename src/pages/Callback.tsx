@@ -23,7 +23,7 @@ export default function Callback() {
   return (
     <Screen>
       <header className="flex justify-center">
-        <Wordmark />
+        <Wordmark link={false} />
       </header>
       <section className="flex flex-1 flex-col items-center justify-center text-center">
         {error ? (

@@ -96,7 +96,7 @@ export default function Home() {
                 disabled={redirecting}
                 className="group flex w-full items-center justify-between rounded-full bg-champagne py-4 pr-4 pl-7 text-[15px] font-medium text-ink transition-colors hover:bg-cream disabled:opacity-70"
               >
-                {!loggedIn ? 'Connect Spotify' : state.playlist ? 'Continue swiping' : 'Choose a playlist'}
+                {!loggedIn ? 'Connect Spotify' : state.playlists.length > 0 ? 'Continue swiping' : 'Choose playlists'}
                 <span className="grid size-9 place-items-center rounded-full bg-ink text-champagne transition-transform duration-300 group-hover:translate-x-0.5">
                   {redirecting ? <Loader2 size={17} className="animate-spin" /> : <ArrowRight size={17} />}
                 </span>
@@ -140,7 +140,7 @@ function Permissions() {
           ))}
         </ul>
         <p className="mt-3 text-center text-[11px] leading-relaxed text-muted/80">
-          Everything stays in this browser. Swipeify has no server and never changes your existing playlists.
+          Everything stays in this browser. Swipeify has no server and only adds songs to a playlist when you ask it to.
           Logging out only signs this browser out; to revoke access completely, remove Swipeify at{' '}
           <a
             href="https://www.spotify.com/account/apps/"

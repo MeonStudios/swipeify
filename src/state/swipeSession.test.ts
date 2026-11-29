@@ -6,8 +6,11 @@ import {
   isComplete,
   keptTracks,
   nextTrack,
+  sessionKey,
   sessionStats,
+  sessionTitle,
   skippedTracks,
+  suggestedPlaylistName,
   swipeReducer,
   type SwipeAction,
   type SwipeState,
@@ -40,7 +43,7 @@ const tracks = [track('t1'), track('t2'), track('t3')]
 const run = (...actions: SwipeAction[]): SwipeState =>
   actions.reduce(swipeReducer, initialSwipeState)
 
-const start: SwipeAction = { type: 'start', playlist, tracks }
+const start: SwipeAction = { type: 'start', sources: [{ playlist, tracks }] }
 const keep: SwipeAction = { type: 'decide', decision: 'keep' }
 const skip: SwipeAction = { type: 'decide', decision: 'skip' }
 
@@ -130,7 +133,7 @@ describe('swipeReducer', () => {
 
   it('restarts the same playlist from the first track', () => {
     const state = run(start, skip, skip, skip, { type: 'restart' })
-    expect(state.playlist).toBe(playlist)
+    expect(state.playlists).toEqual([playlist])
     expect(currentTrack(state)?.id).toBe('t1')
     expect(isComplete(state)).toBe(false)
     expect(sessionStats(state)).toEqual({ kept: 0, skipped: 0, unseen: 3, total: 3 })
@@ -138,7 +141,7 @@ describe('swipeReducer', () => {
 
   it('shuffles the swipe order with a seed, reproducibly', () => {
     const many = Array.from({ length: 20 }, (_, i) => track(`t${i}`))
-    const shuffledStart: SwipeAction = { type: 'start', playlist, tracks: many, shuffleSeed: 'seed-1' }
+    const shuffledStart: SwipeAction = { type: 'start', sources: [{ playlist, tracks: many }], shuffleSeed: 'seed-1' }
     const a = run(shuffledStart)
     expect(a.tracks.map((t) => t.id)).not.toEqual(many.map((t) => t.id))
     expect(a.tracks.map((t) => t.id).toSorted()).toEqual(many.map((t) => t.id).toSorted())
@@ -147,17 +150,63 @@ describe('swipeReducer', () => {
 
   it('keeps the source order for kept tracks after a shuffled swipe', () => {
     const many = Array.from({ length: 10 }, (_, i) => track(`t${i}`))
-    const state = run({ type: 'start', playlist, tracks: many, shuffleSeed: 'seed-2' }, ...many.map(() => keep))
+    const state = run(
+      { type: 'start', sources: [{ playlist, tracks: many }], shuffleSeed: 'seed-2' },
+      ...many.map(() => keep),
+    )
     expect(keptTracks(state).map((t) => t.id)).toEqual(many.map((t) => t.id))
   })
 
   it('keeps the shuffled order when restarting', () => {
-    const shuffledStart: SwipeAction = { type: 'start', playlist, tracks, shuffleSeed: 'seed-3' }
+    const shuffledStart: SwipeAction = { type: 'start', sources: [{ playlist, tracks }], shuffleSeed: 'seed-3' }
     const before = run(shuffledStart).tracks
     expect(run(shuffledStart, keep, { type: 'restart' }).tracks).toEqual(before)
   })
 
   it('resets to the initial state', () => {
     expect(run(start, keep, { type: 'reset' })).toEqual(initialSwipeState)
+  })
+})
+
+describe('merging playlists', () => {
+  const other: Playlist = { ...playlist, id: 'p2', name: 'Other' }
+  const third: Playlist = { ...playlist, id: 'p3', name: 'Third' }
+  const merge: SwipeAction = {
+    type: 'start',
+    sources: [
+      { playlist, tracks: [track('t1'), track('t2')] },
+      { playlist: other, tracks: [track('t2'), track('t3'), track('t1')] },
+    ],
+  }
+
+  it('concatenates playlists in order and keeps the first copy of each track', () => {
+    const state = run(merge)
+    expect(state.playlists).toEqual([playlist, other])
+    expect(state.tracks.map((t) => t.id)).toEqual(['t1', 't2', 't3'])
+    expect(state.duplicates).toBe(2)
+  })
+
+  it('records every playlist a track appears in', () => {
+    const state = run(merge)
+    expect(state.tracks.map((t) => t.sourcePlaylistIds)).toEqual([['p1', 'p2'], ['p1', 'p2'], ['p2']])
+  })
+
+  it('swipes a merged session like a single playlist', () => {
+    const state = run(merge, keep, skip, keep, { type: 'changeDecision', trackId: 't2', decision: 'keep' })
+    expect(isComplete(state)).toBe(true)
+    expect(keptTracks(state).map((t) => t.id)).toEqual(['t1', 't2', 't3'])
+  })
+
+  it('names a session after its playlists', () => {
+    expect(sessionTitle([playlist])).toBe('Test')
+    expect(sessionTitle([playlist, other])).toBe('Test + Other')
+    expect(sessionTitle([playlist, other, third, { name: 'Fourth' }])).toBe('Test, Other + 2 more')
+    expect(sessionKey([playlist, other])).toBe('p1,p2')
+  })
+
+  it('suggests a playlist name, falling back to a dated one when it would be too long', () => {
+    expect(suggestedPlaylistName([playlist, other])).toBe('Test + Other · Swipeified')
+    const long = [{ name: 'x'.repeat(60) }, { name: 'y'.repeat(60) }]
+    expect(suggestedPlaylistName(long, new Date(2026, 10, 24))).toBe('Swipeified Mix · Nov 2026')
   })
 })

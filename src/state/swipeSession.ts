@@ -9,18 +9,29 @@ export interface DecisionEntry {
 }
 
 export interface SwipeState {
-  playlist: Playlist | null
+  /** The playlists being swiped; empty when no session is running. Several are merged into one. */
+  playlists: Playlist[]
   /** Tracks in swipe order (shuffled or not). */
   tracks: Track[]
-  /** Tracks in the source playlist's order; the new playlist keeps this order. */
+  /** Tracks in source order (playlist by playlist); the new playlist keeps this order. */
   sourceTracks: Track[]
   /** Ordered: entry i is the decision for tracks[i]. */
   decisions: DecisionEntry[]
+  /** How many tracks were dropped because an earlier playlist already had them. */
+  duplicates: number
+}
+
+export interface PlaylistSource {
+  playlist: Playlist
+  tracks: Track[]
 }
 
 export type SwipeAction =
-  /** `shuffleSeed` swipes the tracks in a random (seeded, so reproducible) order. */
-  | { type: 'start'; playlist: Playlist; tracks: Track[]; shuffleSeed?: string }
+  /**
+   * Merges the sources into one session, dropping tracks that appear in more
+   * than one. `shuffleSeed` swipes them in a random (seeded, so reproducible) order.
+   */
+  | { type: 'start'; sources: PlaylistSource[]; shuffleSeed?: string }
   | { type: 'decide'; decision: Decision }
   /** Takes back the last decision; that track becomes the current one again. */
   | { type: 'undo' }
@@ -30,21 +41,46 @@ export type SwipeAction =
   | { type: 'reset' }
 
 export const initialSwipeState: SwipeState = {
-  playlist: null,
+  playlists: [],
   tracks: [],
   sourceTracks: [],
   decisions: [],
+  duplicates: 0,
+}
+
+/**
+ * Concatenates the sources' tracks in order, keeping the first copy of each
+ * track. Every track records which of the playlists it appears in.
+ */
+export function mergeSources(sources: PlaylistSource[]): { tracks: Track[]; duplicates: number } {
+  const byId = new Map<string, Track>()
+  let duplicates = 0
+  for (const { playlist, tracks } of sources) {
+    for (const track of tracks) {
+      const first = byId.get(track.id)
+      if (first) {
+        duplicates++
+        if (!first.sourcePlaylistIds!.includes(playlist.id)) first.sourcePlaylistIds!.push(playlist.id)
+      } else {
+        byId.set(track.id, { ...track, sourcePlaylistIds: [playlist.id] })
+      }
+    }
+  }
+  return { tracks: [...byId.values()], duplicates }
 }
 
 export function swipeReducer(state: SwipeState, action: SwipeAction): SwipeState {
   switch (action.type) {
-    case 'start':
+    case 'start': {
+      const { tracks, duplicates } = mergeSources(action.sources)
       return {
-        playlist: action.playlist,
-        tracks: action.shuffleSeed ? shuffled(action.tracks, action.shuffleSeed) : action.tracks,
-        sourceTracks: action.tracks,
+        playlists: action.sources.map((source) => source.playlist),
+        tracks: action.shuffleSeed ? shuffled(tracks, action.shuffleSeed) : tracks,
+        sourceTracks: tracks,
         decisions: [],
+        duplicates,
       }
+    }
 
     case 'decide': {
       const track = currentTrack(state)
@@ -76,6 +112,32 @@ export function swipeReducer(state: SwipeState, action: SwipeAction): SwipeState
 }
 
 // ── Selectors ────────────────────────────────────────────────────────────────
+
+export const hasSession = (state: SwipeState) => state.playlists.length > 0
+
+/** Identifies a set of playlists in URLs: their ids, comma separated. */
+export const sessionKey = (playlists: Pick<Playlist, 'id'>[]) => playlists.map((p) => p.id).join(',')
+
+/** "Chill", "Chill + Gym" or "Chill, Gym + 2 more". */
+export function sessionTitle(playlists: Pick<Playlist, 'name'>[]): string {
+  const names = playlists.map((p) => p.name)
+  if (names.length <= 2) return names.join(' + ')
+  return `${names[0]}, ${names[1]} + ${names.length - 2} more`
+}
+
+/** Most playlists one session merges; keeps loading time and Spotify's rate limit in check. */
+export const MAX_MERGED_PLAYLISTS = 10
+
+/** Spotify caps playlist names at 100 characters. */
+export const MAX_PLAYLIST_NAME = 100
+
+/** The name a new playlist gets when the user doesn't type one. */
+export function suggestedPlaylistName(playlists: Pick<Playlist, 'name'>[], now = new Date()): string {
+  const name = `${sessionTitle(playlists)} · Swipeified`
+  if (playlists.length > 0 && name.length <= MAX_PLAYLIST_NAME) return name
+  const month = now.toLocaleDateString('en-GB', { month: 'short', year: 'numeric' })
+  return `Swipeified Mix · ${month}`
+}
 
 export const currentIndex = (state: SwipeState) => state.decisions.length
 

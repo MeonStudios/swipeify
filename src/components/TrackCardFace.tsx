@@ -1,7 +1,7 @@
 import type { Track } from '../types/music'
 
 /** Static visual of a track card. Used for the active card and the one peeking behind it. */
-export function TrackCardFace({ track }: { track: Track }) {
+export function TrackCardFace({ track, origin }: { track: Track; origin?: string | null }) {
   const cover = track.album.images[0]?.url
   const artists = track.artists.map((a) => a.name).join(', ')
 
@@ -23,6 +23,9 @@ export function TrackCardFace({ track }: { track: Track }) {
         </h2>
         <p className="mt-1.5 truncate text-sm text-champagne">{artists}</p>
         <p className="mt-0.5 truncate text-xs text-muted">{track.album.name}</p>
+        {origin && (
+          <p className="mt-3 truncate border-t border-line pt-3 text-[11px] tracking-wide text-muted/80">{origin}</p>
+        )}
       </div>
     </div>
   )

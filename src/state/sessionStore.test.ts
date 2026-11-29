@@ -42,7 +42,7 @@ describe('session store', () => {
   it('restores a shuffled session exactly, including decisions', () => {
     const storage = memoryStorage()
     const state = run(
-      { type: 'start', playlist, tracks, shuffleSeed: 'seed' },
+      { type: 'start', sources: [{ playlist, tracks }], shuffleSeed: 'seed' },
       { type: 'decide', decision: 'keep' },
       { type: 'decide', decision: 'skip' },
     )
@@ -55,7 +55,7 @@ describe('session store', () => {
     const writes: string[] = []
     const spy = { ...storage, setItem: (k: string, v: string) => (writes.push(k), storage.setItem(k, v)) }
     const write = createSessionWriter(spy)
-    let state = run({ type: 'start', playlist, tracks })
+    let state = run({ type: 'start', sources: [{ playlist, tracks }] })
     write(state)
     for (let i = 0; i < 3; i++) {
       state = swipeReducer(state, { type: 'decide', decision: i === 1 ? 'skip' : 'keep' })
@@ -71,13 +71,13 @@ describe('session store', () => {
     const storage = memoryStorage()
     const images = [640, 300, 64].map((size) => ({ url: `https://i.scdn.co/${size}`, width: size, height: size }))
     const withArt = { ...track('a'), album: { id: 'al', name: 'Album', images } }
-    saveSession(run({ type: 'start', playlist, tracks: [withArt] }), storage)
+    saveSession(run({ type: 'start', sources: [{ playlist, tracks: [withArt] }] }), storage)
     expect(loadSession(storage)!.tracks[0].album.images.map((i) => i.width)).toEqual([640, 64])
   })
 
   it('ignores decisions that belong to a different session', () => {
     const storage = memoryStorage()
-    saveSession(run({ type: 'start', playlist, tracks }, { type: 'decide', decision: 'keep' }), storage)
+    saveSession(run({ type: 'start', sources: [{ playlist, tracks }] }, { type: 'decide', decision: 'keep' }), storage)
     storage.setItem('swipeify.session.decisions', JSON.stringify({ id: -1, decisions: 'kkk' }))
     expect(loadSession(storage)!.decisions).toEqual([])
   })
@@ -89,10 +89,37 @@ describe('session store', () => {
         throw new DOMException('full', 'QuotaExceededError')
       },
     }
-    expect(saveSession(run({ type: 'start', playlist, tracks }), storage)).toBe(false)
+    expect(saveSession(run({ type: 'start', sources: [{ playlist, tracks }] }), storage)).toBe(false)
   })
 
-  it('still loads a session saved by the previous version', () => {
+  it('restores a merged session with its playlists, sources and duplicate count', () => {
+    const storage = memoryStorage()
+    const other: Playlist = { ...playlist, id: 'p2', name: 'Other' }
+    const state = run(
+      { type: 'start', sources: [{ playlist, tracks: tracks.slice(0, 4) }, { playlist: other, tracks: tracks.slice(2) }] },
+      { type: 'decide', decision: 'keep' },
+    )
+    saveSession(state, storage)
+    const loaded = loadSession(storage)
+    expect(loaded).toEqual(state)
+    expect(loaded?.duplicates).toBe(2)
+    expect(loaded?.tracks[2].sourcePlaylistIds).toEqual(['p1', 'p2'])
+  })
+
+  it('still loads a single-playlist session saved by version 2', () => {
+    const storage = memoryStorage()
+    storage.setItem(
+      'swipeify.session',
+      JSON.stringify({ version: 2, id: 7, playlist, sourceTracks: tracks, order: tracks.map((t) => t.id) }),
+    )
+    storage.setItem('swipeify.session.decisions', JSON.stringify({ id: 7, decisions: 'ks' }))
+    const loaded = loadSession(storage)
+    expect(loaded?.playlists).toEqual([playlist])
+    expect(loaded?.duplicates).toBe(0)
+    expect(loaded?.decisions.map((d) => d.decision)).toEqual(['keep', 'skip'])
+  })
+
+  it('still loads a session saved by the first version', () => {
     const storage = memoryStorage()
     storage.setItem(
       'swipeify.session',
@@ -140,7 +167,7 @@ describe('session store', () => {
 
   it('clears a saved session', () => {
     const storage = memoryStorage()
-    saveSession(run({ type: 'start', playlist, tracks }), storage)
+    saveSession(run({ type: 'start', sources: [{ playlist, tracks }] }), storage)
     clearSession(storage)
     expect(loadSession(storage)).toBeNull()
   })

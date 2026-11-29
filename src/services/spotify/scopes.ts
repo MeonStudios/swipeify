@@ -20,8 +20,13 @@ export const SPOTIFY_PERMISSIONS = [
   },
   {
     scope: 'playlist-modify-private',
-    label: 'Create private playlists',
-    why: 'Your selection is saved as a new private playlist. Your original playlist is never changed.',
+    label: 'Create and add to private playlists',
+    why: 'Your selection is saved as a new private playlist, or added to a playlist of yours that you pick. The playlists you swipe are never changed.',
+  },
+  {
+    scope: 'playlist-modify-public',
+    label: 'Add to your public playlists',
+    why: 'Only used when you choose to add your selection to one of your public playlists.',
   },
   {
     scope: 'streaming',

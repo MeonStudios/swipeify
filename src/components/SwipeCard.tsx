@@ -29,10 +29,12 @@ export const swipeCardVariants: Variants = {
 
 interface SwipeCardProps {
   track: Track
+  /** Shown under the album: source playlist and who added the song. */
+  origin?: string | null
   onDecide: (decision: Decision) => void
 }
 
-export function SwipeCard({ track, onDecide }: SwipeCardProps) {
+export function SwipeCard({ track, origin, onDecide }: SwipeCardProps) {
   const ref = useRef<HTMLDivElement>(null)
   const x = useMotionValue(0)
   const rotate = useTransform(x, [-260, 260], [-11, 11])
@@ -61,7 +63,7 @@ export function SwipeCard({ track, onDecide }: SwipeCardProps) {
       dragTransition={{ bounceStiffness: 320, bounceDamping: 24 }}
       onDragEnd={handleDragEnd}
     >
-      <TrackCardFace track={track} />
+      <TrackCardFace track={track} origin={origin} />
 
       <motion.span
         style={{ opacity: keepOpacity }}

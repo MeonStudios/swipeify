@@ -28,6 +28,15 @@ export interface Track {
   durationMs: number
   /** Link that opens the track in Spotify. */
   externalUrl: string
+  /**
+   * Who added the track to the playlist (playlist tracks only, not Liked
+   * Songs). `name` is null when Spotify doesn't tell us; `isYou` marks the
+   * user's own additions (absent in sessions saved before it existed, which
+   * only recorded other people).
+   */
+  addedBy?: { id: string; name: string | null; isYou?: boolean }
+  /** Ids of the session's playlists this track appears in (set when a session starts). */
+  sourcePlaylistIds?: string[]
 }
 
 /** Id of the pseudo-playlist that stands for the user's Liked Songs. */
@@ -50,10 +59,14 @@ export interface Playlist {
   externalUrl: string
 }
 
-export interface CreatedPlaylist {
+/** A playlist Swipeify saved tracks to: one it created, or an existing one it added to. */
+export interface SavedPlaylist {
   id: string
   name: string
+  /** How many tracks this save put into the playlist. */
   trackCount: number
+  /** Tracks that were left out because the playlist already had them (always 0 for a new playlist). */
+  alreadyThere: number
   /** Link to open the playlist in Spotify. */
   url: string
 }

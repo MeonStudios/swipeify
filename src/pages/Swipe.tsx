@@ -1,6 +1,6 @@
 import { AnimatePresence, motion } from 'motion/react'
 import { ChevronLeft } from 'lucide-react'
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router'
 import { DoneCard } from '../components/DoneCard'
 import { MusicPlayer } from '../components/MusicPlayer'
@@ -16,10 +16,14 @@ import {
   currentIndex,
   currentTrack,
   isComplete,
+  MAX_MERGED_PLAYLISTS,
   nextTrack,
+  sessionKey,
   sessionStats,
+  sessionTitle,
   type Decision,
 } from '../state/swipeSession'
+import { hasOtherContributors, trackOrigin } from '../lib/trackOrigin'
 import { getShufflePreference } from '../state/preferences'
 import { useSwipeSession } from '../state/SwipeSessionContext'
 
@@ -27,11 +31,13 @@ import { useSwipeSession } from '../state/SwipeSessionContext'
 const SEEK_STEP_MS = 10_000
 
 export default function Swipe() {
-  const { playlistId } = useParams<{ playlistId: string }>()
+  const { playlistIds } = useParams<{ playlistIds: string }>()
+  // Normalised so `a,,a` and `a` are the same session.
+  const key = [...new Set((playlistIds ?? '').split(',').filter(Boolean))].join(',')
   const navigate = useNavigate()
   const { state, dispatch } = useSwipeSession()
-  // Tagged with the playlist they belong to, so switching playlists never shows a stale one.
-  const [loadError, setLoadError] = useState<{ playlistId: string; message: string } | null>(null)
+  // Tagged with the session they belong to, so switching playlists never shows a stale one.
+  const [loadError, setLoadError] = useState<{ key: string; message: string } | null>(null)
   /** 1 = keep (card flies right), -1 = skip (card flies left), 0 = undo (card fades in place). */
   const [exitDirection, setExitDirection] = useState(1)
   /**
@@ -39,41 +45,65 @@ export default function Swipe() {
    * results; coming back from results shows the static done card instead.
    */
   const [swipedThisVisit, setSwipedThisVisit] = useState(false)
-  const [loadProgress, setLoadProgress] = useState<{ playlistId: string; loaded: number; total: number } | null>(null)
+  const [loadProgress, setLoadProgress] = useState<{ key: string; loaded: number; total: number } | null>(null)
 
-  const ready = !!playlistId && state.playlist?.id === playlistId
-  const error = loadError && !ready && loadError.playlistId === playlistId ? loadError.message : null
-  const progress = loadProgress?.playlistId === playlistId ? loadProgress : null
+  const ready = !!key && sessionKey(state.playlists) === key
+  const error = loadError && !ready && loadError.key === key ? loadError.message : null
+  const progress = loadProgress?.key === key ? loadProgress : null
+  const merged = state.playlists.length > 1
+  const shared = useMemo(() => hasOtherContributors(state.sourceTracks), [state.sourceTracks])
 
-  // Load the playlist unless this session is already running (e.g. back from results).
+  // Load the playlists unless this session is already running (e.g. back from results).
   useEffect(() => {
-    if (!playlistId || ready) return
+    if (!key || ready) return
     let cancelled = false
-    const setError = (message: string) => !cancelled && setLoadError({ playlistId, message })
-    Promise.all([
-      musicService.getPlaylist(playlistId),
-      musicService.getPlaylistTracks(playlistId, (loaded, total) => {
-        if (!cancelled) setLoadProgress({ playlistId, loaded, total })
-      }),
-    ])
-      .then(([playlist, tracks]) => {
-        if (cancelled) return
-        if (!playlist) setError('This playlist could not be found.')
-        else if (!playlist.readable) setError('Spotify only lets Swipeify read playlists you own or collaborate on.')
-        else if (tracks.length === 0) setError('There are no playable songs in this playlist.')
-        else
-          dispatch({
-            type: 'start',
-            playlist,
-            tracks,
-            shuffleSeed: getShufflePreference() ? `${playlist.id}/${Date.now()}` : undefined,
-          })
+    const ids = key.split(',')
+    const single = ids.length === 1
+    // Loaded / total songs per playlist, summed for one progress line.
+    const counts = new Map<string, { loaded: number; total: number }>()
+    const report = (id: string, loaded: number, total: number) => {
+      if (cancelled) return
+      counts.set(id, { loaded, total })
+      const sum = [...counts.values()].reduce((a, c) => ({ loaded: a.loaded + c.loaded, total: a.total + c.total }))
+      setLoadProgress({ key, ...sum })
+    }
+
+    // The playlist loads before its tracks so the service knows the owner's name for "added by".
+    const loadSource = async (id: string) => {
+      const playlist = await musicService.getPlaylist(id)
+      if (!playlist) throw new Error(single ? 'This playlist could not be found.' : 'One of these playlists could not be found.')
+      if (!playlist.readable) {
+        throw new Error(
+          single
+            ? 'Spotify only lets Swipeify read playlists you own or collaborate on.'
+            : `Spotify only lets Swipeify read playlists you own or collaborate on, and “${playlist.name}” isn’t one.`,
+        )
+      }
+      report(id, 0, playlist.trackCount)
+      const tracks = await musicService.getPlaylistTracks(id, (loaded, total) => report(id, loaded, total))
+      return { playlist, tracks }
+    }
+
+    Promise.resolve()
+      .then(() => {
+        if (ids.length > MAX_MERGED_PLAYLISTS) throw new Error(`You can combine up to ${MAX_MERGED_PLAYLISTS} playlists at once.`)
+        return Promise.all(ids.map(loadSource))
       })
-      .catch((e: unknown) => setError(e instanceof Error ? e.message : 'Something went wrong'))
+      .then((sources) => {
+        if (cancelled) return
+        if (sources.every((s) => s.tracks.length === 0)) {
+          setLoadError({ key, message: `There are no playable songs in ${single ? 'this playlist' : 'these playlists'}.` })
+        } else {
+          dispatch({ type: 'start', sources, shuffleSeed: getShufflePreference() ? `${key}/${Date.now()}` : undefined })
+        }
+      })
+      .catch((e: unknown) => {
+        if (!cancelled) setLoadError({ key, message: e instanceof Error ? e.message : 'Something went wrong' })
+      })
     return () => {
       cancelled = true
     }
-  }, [playlistId, ready, dispatch])
+  }, [key, ready, dispatch])
 
   const track = ready ? currentTrack(state) : null
   const peek = ready ? nextTrack(state) : null
@@ -137,7 +167,9 @@ export default function Swipe() {
         >
           <ChevronLeft size={20} />
         </Link>
-        <p className="eyebrow truncate">{state.playlist && ready ? state.playlist.name : 'Loading'}</p>
+        <p className="eyebrow truncate" title={ready && merged ? state.playlists.map((p) => p.name).join(', ') : undefined}>
+          {ready ? sessionTitle(state.playlists) : 'Loading'}
+        </p>
         <button
           type="button"
           onClick={() => navigate('/results')}
@@ -152,7 +184,7 @@ export default function Swipe() {
         <div className="flex flex-1 flex-col items-center justify-center text-center">
           <p className="font-serif text-2xl">{error}</p>
           <Link to="/playlists" className="mt-4 text-sm text-champagne">
-            Choose another playlist
+            Choose {key.includes(',') ? 'other playlists' : 'another playlist'}
           </Link>
         </div>
       ) : !ready ? (
@@ -194,12 +226,14 @@ export default function Swipe() {
                 animate={{ opacity: 0.55, scale: 0.94, y: 14 }}
                 transition={{ duration: 0.4, ease: [0.22, 1, 0.36, 1] }}
               >
-                <TrackCardFace track={peek} />
+                <TrackCardFace track={peek} origin={trackOrigin(peek, state.playlists, shared)} />
               </motion.div>
             )}
 
             <AnimatePresence custom={exitDirection}>
-              {track && <SwipeCard key={track.id} track={track} onDecide={decide} />}
+              {track && (
+                <SwipeCard key={track.id} track={track} origin={trackOrigin(track, state.playlists, shared)} onDecide={decide} />
+              )}
             </AnimatePresence>
           </div>
 

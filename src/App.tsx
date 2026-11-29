@@ -30,7 +30,8 @@ export default function App() {
           <Route path="/" element={<Home />} />
           <Route path="/callback" element={<Callback />} />
           <Route path="/playlists" element={<RequireAuth><Playlists /></RequireAuth>} />
-          <Route path="/swipe/:playlistId" element={<RequireAuth><Swipe /></RequireAuth>} />
+          {/* `:playlistIds` is one id, or several comma separated for a merged session. */}
+          <Route path="/swipe/:playlistIds" element={<RequireAuth><Swipe /></RequireAuth>} />
           <Route path="/results" element={<RequireAuth><Results /></RequireAuth>} />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>

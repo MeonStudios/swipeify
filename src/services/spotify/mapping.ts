@@ -41,6 +41,8 @@ export interface RawTrack {
 /** One entry of a playlist's items or of the saved-tracks list. */
 export interface RawEntry {
   is_local?: boolean
+  /** Playlist items only; Spotify usually sends just the id, no display name. */
+  added_by?: { id: string; display_name?: string | null } | null
   item?: RawTrack | null
   track?: RawTrack | null
 }
@@ -127,8 +129,15 @@ const isPlayableTrack = (raw: RawTrack | null | undefined): raw is RawTrack & { 
  * Turns playlist entries into swipeable tracks: drops podcast episodes, local
  * files and tracks that are unavailable in the user's market, and keeps only
  * the first occurrence of each track.
+ *
+ * Tracks record who added them in `addedBy`; other people are named via
+ * `knownName` when Spotify leaves the display name out.
  */
-export function toPlayableTracks(entries: RawEntry[]): Track[] {
+export function toPlayableTracks(
+  entries: RawEntry[],
+  currentUserId?: string,
+  knownName: (userId: string) => string | undefined = () => undefined,
+): Track[] {
   const seen = new Set<string>()
   const tracks: Track[] = []
   for (const entry of entries) {
@@ -136,7 +145,15 @@ export function toPlayableTracks(entries: RawEntry[]): Track[] {
     const raw = entry.item ?? entry.track
     if (!isPlayableTrack(raw) || seen.has(raw.id)) continue
     seen.add(raw.id)
-    tracks.push(mapTrack(raw))
+    const track = mapTrack(raw)
+    const adder = entry.added_by
+    if (adder?.id && currentUserId) {
+      track.addedBy =
+        adder.id === currentUserId
+          ? { id: adder.id, name: null, isYou: true }
+          : { id: adder.id, name: adder.display_name || knownName(adder.id) || null, isYou: false }
+    }
+    tracks.push(track)
   }
   return tracks
 }

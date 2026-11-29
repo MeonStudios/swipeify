@@ -52,13 +52,13 @@ export function DoneCard({ kept, total, autoContinue, onReview, onRestart, onCho
             onClick={onChooseAnother}
             className="mt-4 text-sm text-muted transition-colors hover:text-cream"
           >
-            Choose another playlist
+            Choose other playlists
           </button>
         </>
       ) : (
         <>
           <h2 className="mt-4 font-serif text-4xl leading-tight font-light tracking-tight">
-            That’s the <em className="text-champagne">whole</em> playlist.
+            That’s <em className="text-champagne">every</em> song.
           </h2>
           <p className="mt-4 text-sm text-muted">
             You kept <span className="text-cream">{kept}</span> of {total} tracks.

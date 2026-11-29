@@ -35,7 +35,7 @@ export function SessionPersistence() {
   const [write] = useState(() => createSessionWriter())
 
   useEffect(() => {
-    if (state.playlist) {
+    if (state.playlists.length > 0) {
       saveStatus.report(write(state))
       hadSession.current = true
     } else if (hadSession.current) {
