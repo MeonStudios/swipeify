@@ -136,19 +136,19 @@ export default function Swipe() {
     function onKeyDown(event: KeyboardEvent) {
       if (event.target instanceof HTMLInputElement || event.target instanceof HTMLTextAreaElement) return
       if (event.metaKey || event.ctrlKey || event.altKey) return
-      const key = event.key.toLowerCase()
-      if (!['arrowleft', 'arrowright', ' ', 'z', 'backspace'].includes(key)) return
+      const pressed = event.key.toLowerCase()
+      if (!['arrowleft', 'arrowright', ' ', 'z', 'backspace'].includes(pressed)) return
       event.preventDefault()
-      if (event.shiftKey && (key === 'arrowleft' || key === 'arrowright')) {
+      if (event.shiftKey && (pressed === 'arrowleft' || pressed === 'arrowright')) {
         // Holding Shift+arrow keeps scrubbing, like in most players.
-        seekBy(key === 'arrowleft' ? -SEEK_STEP_MS : SEEK_STEP_MS)
+        seekBy(pressed === 'arrowleft' ? -SEEK_STEP_MS : SEEK_STEP_MS)
         return
       }
       // Holding a key must not decide (or undo) track after track.
       if (event.repeat) return
-      if (key === 'arrowleft') decide('skip')
-      else if (key === 'arrowright') decide('keep')
-      else if (key === ' ') toggle()
+      if (pressed === 'arrowleft') decide('skip')
+      else if (pressed === 'arrowright') decide('keep')
+      else if (pressed === ' ') toggle()
       else undo()
     }
     window.addEventListener('keydown', onKeyDown)
