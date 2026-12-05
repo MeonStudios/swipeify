@@ -72,6 +72,15 @@ One-time setup:
 4. In the [Spotify Developer Dashboard](https://developer.spotify.com/dashboard), open your app's **Settings** and add a second **Redirect URI**: `https://meonstudios.github.io/swipeify/callback` (or `https://<owner>.github.io/<repo>/callback` for a fork). Keep `http://127.0.0.1:5173/callback` so local development keeps working.
 5. Push to `main` or run the workflow by hand. When it's done, the deploy job links to the site.
 
+### Install on your phone
+
+You can install the GitHub Pages site as an app. It then has its own icon and opens without the address bar.
+
+- **Android (Chrome):** open the site, tap **⋮**, then **Install app** (or **Add to home screen**).
+- **iPhone (Safari):** tap **Share**, then **Add to Home Screen**.
+
+The installed app may keep its own login, separate from the browser. If it asks, connect to Spotify once more.
+
 Every Spotify account that logs in must still be on the app's user list (step 2 above). Logins are stored per browser, so each computer connects once.
 
 The deployed build is served from a subfolder: the workflow sets `BASE_PATH=/<repo>/`, which Vite uses as its base path. Without `BASE_PATH`, builds use `/`, as `npm run dev` and `npm run preview` do. GitHub Pages can't send unknown paths such as `/swipeify/callback` to the app, so the build also writes `404.html` as a copy of `index.html`, which Pages serves for those paths.
