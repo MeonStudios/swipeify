@@ -30,6 +30,17 @@ import { useSwipeSession } from '../state/SwipeSessionContext'
 /** Shift+arrow jumps this far through the song. */
 const SEEK_STEP_MS = 10_000
 
+/**
+ * The card gets the height left over after the header and the controls, so the
+ * screen does not scroll, also on short phones. A size container lets the card
+ * measure that space (cqw/cqh); it needs a fixed screen height (`h-full`), not
+ * only a minimum. The minimum height keeps the card usable on very small
+ * screens; there the page scrolls instead.
+ */
+const CARD_AREA = 'flex min-h-72 flex-1 flex-col items-center [container-type:size]'
+/** The square cover plus about 11rem of song text below it must fit in the card area. */
+const CARD_WIDTH = 'w-[min(100cqw,calc(100cqh-11rem))]'
+
 export default function Swipe() {
   const { playlistIds } = useParams<{ playlistIds: string }>()
   // Normalised so `a,,a` and `a` are the same session.
@@ -158,7 +169,7 @@ export default function Swipe() {
   const stats = sessionStats(state)
 
   return (
-    <Screen className="gap-5">
+    <Screen className="h-full gap-5">
       <header className="flex items-center justify-between gap-3">
         <Link
           to="/playlists"
@@ -190,54 +201,58 @@ export default function Swipe() {
       ) : !ready ? (
         <div className="flex flex-1 flex-col gap-5">
           <div className="h-px bg-line" />
-          <div className="mx-auto grid aspect-[4/5] w-full max-w-[min(100%,52dvh)] place-items-center rounded-[28px] bg-surface">
-            <p className="animate-pulse text-xs tabular-nums tracking-wide text-muted">
-              {progress && progress.total > 0
-                ? `Loading ${progress.loaded.toLocaleString()} / ${progress.total.toLocaleString()}`
-                : 'Loading songs…'}
-            </p>
+          <div className={CARD_AREA}>
+            <div className="grid aspect-[4/5] w-[min(100cqw,80cqh)] place-items-center rounded-[28px] bg-surface">
+              <p className="animate-pulse text-xs tabular-nums tracking-wide text-muted">
+                {progress && progress.total > 0
+                  ? `Loading ${progress.loaded.toLocaleString()} / ${progress.total.toLocaleString()}`
+                  : 'Loading songs…'}
+              </p>
+            </div>
           </div>
         </div>
       ) : (
         <>
           <ProgressBar value={currentIndex(state)} total={state.tracks.length} />
 
-          <div className="relative mx-auto grid w-full max-w-[min(100%,52dvh)] flex-none grid-cols-1">
-            {complete && (
-              <DoneCard
-                kept={stats.kept}
-                total={stats.total}
-                autoContinue={justFinished}
-                onReview={() => navigate('/results')}
-                onRestart={() => {
-                  setSwipedThisVisit(false)
-                  dispatch({ type: 'restart' })
-                }}
-                onChooseAnother={() => navigate('/playlists')}
-              />
-            )}
-
-            {peek && (
-              <motion.div
-                key={`peek-${peek.id}`}
-                aria-hidden
-                className="pointer-events-none z-0 min-w-0 [grid-area:1/1]"
-                initial={{ opacity: 0, scale: 0.9, y: 24 }}
-                animate={{ opacity: 0.55, scale: 0.94, y: 14 }}
-                transition={{ duration: 0.4, ease: [0.22, 1, 0.36, 1] }}
-              >
-                <TrackCardFace track={peek} origin={trackOrigin(peek, state.playlists, shared)} />
-              </motion.div>
-            )}
-
-            <AnimatePresence custom={exitDirection}>
-              {track && (
-                <SwipeCard key={track.id} track={track} origin={trackOrigin(track, state.playlists, shared)} onDecide={decide} />
+          <div className={`relative z-10 ${CARD_AREA}`}>
+            <div className={`relative grid grid-cols-1 ${CARD_WIDTH}`}>
+              {complete && (
+                <DoneCard
+                  kept={stats.kept}
+                  total={stats.total}
+                  autoContinue={justFinished}
+                  onReview={() => navigate('/results')}
+                  onRestart={() => {
+                    setSwipedThisVisit(false)
+                    dispatch({ type: 'restart' })
+                  }}
+                  onChooseAnother={() => navigate('/playlists')}
+                />
               )}
-            </AnimatePresence>
+
+              {peek && (
+                <motion.div
+                  key={`peek-${peek.id}`}
+                  aria-hidden
+                  className="pointer-events-none z-0 min-w-0 [grid-area:1/1]"
+                  initial={{ opacity: 0, scale: 0.9, y: 24 }}
+                  animate={{ opacity: 0.55, scale: 0.94, y: 14 }}
+                  transition={{ duration: 0.4, ease: [0.22, 1, 0.36, 1] }}
+                >
+                  <TrackCardFace track={peek} origin={trackOrigin(peek, state.playlists, shared)} />
+                </motion.div>
+              )}
+
+              <AnimatePresence custom={exitDirection}>
+                {track && (
+                  <SwipeCard key={track.id} track={track} origin={trackOrigin(track, state.playlists, shared)} onDecide={decide} />
+                )}
+              </AnimatePresence>
+            </div>
           </div>
 
-          <div className="mx-auto mt-auto flex w-full max-w-[min(100%,52dvh)] flex-col gap-6">
+          <div className="flex w-full flex-col gap-6">
             {!complete && (
               <MusicPlayer
                 availability={availability}

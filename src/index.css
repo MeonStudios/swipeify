@@ -17,13 +17,22 @@
 }
 
 @layer base {
+  /*
+   * Fill the screen with 100% heights, not 100dvh. In an installed app some
+   * phones count the navigation bar in 100dvh, so the page scrolls by that much.
+   */
+  html,
+  body,
+  #root {
+    height: 100%;
+  }
+
   html {
     color-scheme: dark;
     background: var(--color-ink);
   }
 
   body {
-    min-height: 100dvh;
     background:
       radial-gradient(120% 60% at 50% -10%, rgb(216 194 157 / 0.09), transparent 60%),
       var(--color-ink);
