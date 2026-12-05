@@ -56,7 +56,6 @@ async function setup() {
     client: { request: request as never },
     getAccessToken: async () => 'token',
     loadPlayerClass: async () => FakePlayer as unknown as typeof Spotify.Player,
-    isSupportedBrowser: () => true,
   })
   controller.init()
   await vi.advanceTimersByTimeAsync(0)
@@ -338,7 +337,6 @@ function createController(loadPlayerClass = async () => FakePlayer as unknown as
     client: { request: request as never },
     getAccessToken: async () => 'token',
     loadPlayerClass,
-    isSupportedBrowser: () => true,
   })
   return { controller, request }
 }
@@ -485,7 +483,6 @@ describe('playback controller seek and volume', () => {
       client: { request: vi.fn(async () => undefined) as never },
       getAccessToken: async () => 'token',
       loadPlayerClass: async () => FakePlayer as unknown as typeof Spotify.Player,
-      isSupportedBrowser: () => true,
       initialVolume: 0.4,
     })
     controller.init()

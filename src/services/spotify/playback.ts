@@ -37,7 +37,7 @@ export type PlaybackAvailability =
   | 'ready'
   /** Spotify only allows browser playback for Premium accounts. */
   | 'premium-required'
-  /** Spotify does not support the SDK in mobile browsers. */
+  /** The SDK could not start in this browser (it reported an error or never became ready). */
   | 'unsupported'
   | 'error'
 
@@ -81,7 +81,6 @@ export interface PlaybackConfig {
   getAccessToken: () => Promise<string>
   /** Resolves with the SDK's Player class. Injected in tests. */
   loadPlayerClass?: () => Promise<typeof Spotify.Player>
-  isSupportedBrowser?: () => boolean
   /** 0–1; defaults to 0.8. */
   initialVolume?: number
 }
@@ -121,8 +120,6 @@ function loadSdkPlayerClass(): Promise<typeof Spotify.Player> {
 // becomes ready. Reload the page instead (the swipe session is saved).
 if (import.meta.hot) import.meta.hot.accept(() => window.location.reload())
 
-const isDesktopBrowser = () => !/Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent)
-
 interface PlayRequest {
   uri: string
   positionMs: number
@@ -134,7 +131,6 @@ const wait = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, 
 
 export function createPlaybackController(config: PlaybackConfig): PlaybackController {
   const loadPlayerClass = config.loadPlayerClass ?? loadSdkPlayerClass
-  const isSupportedBrowser = config.isSupportedBrowser ?? isDesktopBrowser
 
   const initial: PlaybackSnapshot = { ...INITIAL, volume: clampVolume(config.initialVolume ?? DEFAULT_VOLUME) }
   let snapshot = initial
@@ -391,7 +387,6 @@ export function createPlaybackController(config: PlaybackConfig): PlaybackContro
   async function connect() {
     const myAttempt = ++attempt
     const isCurrent = () => myAttempt === attempt
-    if (!isSupportedBrowser()) return fail('unsupported')
     clearReadyTimer()
     readyTimer = setTimeout(() => {
       readyTimer = null
